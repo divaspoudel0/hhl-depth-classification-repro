@@ -1,0 +1,20 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "hhlrepro"
+version = "1.0.0"
+description = "Reproduction of arXiv:2505.22454, depth-based matrix classification for HHL"
+requires-python = ">=3.9,<3.12"
+dependencies = [
+    "qiskit==0.42.1",
+    "numpy<2",
+    "scipy<1.14",
+    "scikit-learn",
+    "pandas",
+    "matplotlib",
+]
+
+[tool.setuptools]
+packages = ["hhlrepro"]
