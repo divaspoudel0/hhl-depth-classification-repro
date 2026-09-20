@@ -42,6 +42,19 @@ python scripts/molab_run.py
 The behaviour of a run is set by `repro_config.json`, which is part of the
 committed tree and therefore part of every experiment branch.
 
+## Results
+
+Claim-by-claim verdicts with figures are in
+[reproduction-report/hhl-depth-reproduction-report.md](reproduction-report/hhl-depth-reproduction-report.md).
+Headline: Fig. 1 reproduces (14,395,383 gates at 128x128 vs the paper's >1.4e7);
+the iris well-suited rate reproduces (86.3% vs ~80%); the 47.6% class balance is a
+large-size effect (100% positive at 4x4/8x8 here, 68.4% at 16x16); Tables II/III
+orderings are not reproduced under feasible-scale operating points; Table IV
+transfer collapses to predict-all-positive; Table V is untestable with this
+generator at 4x4. Each experiment node is a branch:
+`orx/paper-scale-1e6-cutoff`, `orx/balanced-cutoff-2564`,
+`orx/iris-transfer-and-like-for-like`, `orx/16x16-paper-scale-probe`.
+
 ## Environment
 
 `python3.11`, `qiskit==0.42.1`, `numpy<2`, `scipy<1.14`, `scikit-learn`,
