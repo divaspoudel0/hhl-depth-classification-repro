@@ -2,12 +2,9 @@
 <signal name="size" digits="0" />
 <signal name="accuracy" digits="3" better="higher" />
 <signal name="f1" digits="3" better="higher" />
-<signal name="recall" digits="3" better="higher" />
-<signal name="specificity" digits="3" better="higher" />
 <view headline="depth">
   <text>Full HHL depth **{depth}** gates at matrix size **{size}**; best classifier accuracy **{accuracy}** (F1 **{f1}**).</text>
   <chart y="depth" y-scale="log" title="full circuit depth" />
   <table name="ideal" columns="size depth" last="8" />
-  <table name="models" columns="model accuracy f1 recall specificity" last="8" />
   <stats of="depth" />
 </view>
