@@ -10,6 +10,7 @@
   "ideal_sizes": [2, 4, 8, 16, 32, 64, 128],
   "ideal_depth_cap": 40000000.0,
   "ideal_instruction_cap": 30000000,
+  "max_seconds": 420.0,
   "workers": 8,
   "feature_sets": [1, 2, 3, 4],
   "test_fraction": 0.2,

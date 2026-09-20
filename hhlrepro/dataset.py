@@ -28,6 +28,7 @@ def _payloads(entries: list[dict], config: Config) -> list[dict]:
             "matrix": entry["matrix"],
             "instruction_cap": config.instruction_cap,
             "depth_cap": config.decompose_depth_cap,
+            "max_seconds": config.max_seconds,
         }
         for index, entry in enumerate(entries)
     ]

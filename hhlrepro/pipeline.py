@@ -64,8 +64,7 @@ def random_depth_frame(config: Config) -> pd.DataFrame:
     entries = generate_matrix_set(
         config.sizes, config.matrices_per_size, config.kappa_max, config.seed
     )
-    frame = _frame_from(entries, measure_batch(entries, config))
-    frame.to_pickle(path)
+    frame = _frame_from(entries, measure_batch(entries, config))    frame.to_pickle(path)
     return frame
 
 
