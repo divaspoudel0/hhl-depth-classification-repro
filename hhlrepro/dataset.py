@@ -34,13 +34,28 @@ def _payloads(entries: list[dict], config: Config) -> list[dict]:
     ]
 
 
-def measure_batch(entries: list[dict], config: Config) -> list[dict]:
+def measure_batch(
+    entries: list[dict], config: Config, on_result=None
+) -> list[dict]:
     workers = max(1, min(len(entries), config.workers))
+    payloads = _payloads(entries, config)
     if workers == 1:
-        return [measure_task(payload) for payload in _payloads(entries, config)]
+        results = []
+        for payload in payloads:
+            result = measure_task(payload)
+            results.append(result)
+            if on_result is not None:
+                on_result(result)
+        return results
     context = mp.get_context("fork")
+    collected: list[dict] = []
     with context.Pool(processes=workers) as pool:
-        return pool.map(measure_task, _payloads(entries, config), chunksize=1)
+        for result in pool.imap_unordered(measure_task, payloads, chunksize=1):
+            collected.append(result)
+            if on_result is not None:
+                on_result(result)
+    collected.sort(key=lambda item: item["index"])
+    return collected
 
 
 def depth_stage(config: Config) -> list[dict]:
@@ -63,7 +78,7 @@ def depth_stage(config: Config) -> list[dict]:
     return rows
 
 
-def ideal_stage(config: Config) -> list[dict]:
+def ideal_stage(config: Config, on_size=None) -> list[dict]:
     local = Config(
         **{
             **config.as_dict(),
@@ -76,13 +91,14 @@ def ideal_stage(config: Config) -> list[dict]:
     for size in config.ideal_sizes:
         entry = {"matrix": ideal_matrix(size)}
         result = measure_batch([entry], local)[0]
-        rows.append(
-            {
-                "size": int(size),
-                "depth": float(result["depth"]),
-                "censored": bool(result["censored"]),
-                "seconds": float(result["seconds"]),
-                "qubits": int(result["qubits"]),
-            }
-        )
+        row = {
+            "size": int(size),
+            "depth": float(result["depth"]),
+            "censored": bool(result["censored"]),
+            "seconds": float(result["seconds"]),
+            "qubits": int(result["qubits"]),
+        }
+        rows.append(row)
+        if on_size is not None:
+            on_size(row)
     return rows

@@ -48,7 +48,7 @@ def _frame_from(entries: list[dict], results: list[dict], extra_key: str | None 
     return pd.DataFrame(rows)
 
 
-def random_depth_frame(config: Config) -> pd.DataFrame:
+def random_depth_frame(config: Config, on_progress=None) -> pd.DataFrame:
     payload = {
         "sizes": list(config.sizes),
         "per_size": config.matrices_per_size,
@@ -64,12 +64,12 @@ def random_depth_frame(config: Config) -> pd.DataFrame:
     entries = generate_matrix_set(
         config.sizes, config.matrices_per_size, config.kappa_max, config.seed
     )
-    frame = _frame_from(entries, measure_batch(entries, config))
+    frame = _frame_from(entries, measure_batch(entries, config, on_progress))
     frame.to_pickle(path)
     return frame
 
 
-def ideal_curve(config: Config) -> list[dict]:
+def ideal_curve(config: Config, on_size=None) -> list[dict]:
     payload = {
         "sizes": list(config.ideal_sizes),
         "instruction_cap": config.ideal_instruction_cap,
@@ -79,12 +79,12 @@ def ideal_curve(config: Config) -> list[dict]:
     path = _depth_path("ideal", payload)
     if path.exists():
         return pd.read_pickle(path).to_dict("records")
-    rows = ideal_stage(config)
+    rows = ideal_stage(config, on_size)
     pd.DataFrame(rows).to_pickle(path)
     return rows
 
 
-def iris_depth_frame(config: Config) -> pd.DataFrame:
+def iris_depth_frame(config: Config, on_progress=None) -> pd.DataFrame:
     payload = {
         "draws": config.iris_draws,
         "kappa_max": config.kappa_max,
@@ -106,12 +106,12 @@ def iris_depth_frame(config: Config) -> pd.DataFrame:
                 "kappa": condition_number(dilated),
             }
         )
-    frame = _frame_from(entries, measure_batch(entries, config), extra_key="raw")
+    frame = _frame_from(entries, measure_batch(entries, config, on_progress), extra_key="raw")
     frame.to_pickle(path)
     return frame
 
 
-def iris_like_frame(config: Config, pool_size: int) -> pd.DataFrame:
+def iris_like_frame(config: Config, pool_size: int, on_progress=None) -> pd.DataFrame:
     payload = {
         "pool": pool_size,
         "kappa_max": config.kappa_max,
@@ -132,7 +132,7 @@ def iris_like_frame(config: Config, pool_size: int) -> pd.DataFrame:
         if not np.isfinite(kappa) or kappa > config.kappa_max:
             continue
         entries.append({"matrix": matrix, "sparsity": 4, "kappa": kappa})
-    frame = _frame_from(entries, measure_batch(entries, config))
+    frame = _frame_from(entries, measure_batch(entries, config, on_progress))
     frame.to_pickle(path)
     return frame
 
@@ -156,7 +156,7 @@ def labels_for(frame: pd.DataFrame, cutoff: float) -> np.ndarray:
     return label_from_depth(frame["depth"].to_numpy(), cutoff)
 
 
-def classify_stage(config: Config, frame: pd.DataFrame, cutoff: float, tag: str) -> dict:
+def classify_stage(config: Config, frame: pd.DataFrame, cutoff: float, tag: str, on_model=None) -> dict:
     outputs: dict[str, dict] = {}
     for dataset in config.feature_sets:
         subset = frame if dataset != 4 else frame[frame["size"] == 4]
@@ -169,19 +169,24 @@ def classify_stage(config: Config, frame: pd.DataFrame, cutoff: float, tag: str)
                 "samples": int(len(labels)),
                 "positive_rate": float(labels.mean()),
             }
+            if on_model is not None:
+                on_model(tag, f"dataset{dataset}", {"accuracy": 0.0, "f1": 0.0, "recall": 0.0, "specificity": 0.0})
             continue
         features, names = design_matrix(subset, dataset)
         metrics = [
             fit_and_score(features, labels, seed, config.test_fraction)[2]
             for seed in config.seeds
         ]
-        outputs[f"dataset{dataset}"] = {
+        averaged = {
             "metrics": {key: float(np.mean([m[key] for m in metrics])) for key in METRIC_KEYS},
             "spread": {key: float(np.std([m[key] for m in metrics])) for key in METRIC_KEYS},
             "features": len(names),
             "samples": int(len(labels)),
             "positive_rate": float(labels.mean()),
         }
+        outputs[f"dataset{dataset}"] = averaged
+        if on_model is not None:
+            on_model(tag, f"dataset{dataset}", averaged["metrics"])
     return {"cutoff": float(cutoff), "tag": tag, "results": outputs}
 
 
@@ -284,3 +289,4 @@ def summarise_depth(frame: pd.DataFrame, cutoff: float) -> dict:
         "by_size": by_size,
         "median_seconds": float(frame["seconds"].median()),
     }
+

@@ -20,33 +20,124 @@ from .pipeline import (
 CONFIG_PATH = Path(__file__).resolve().parent.parent / "repro_config.json"
 OUTPUT_ROOT = Path("results")
 
+try:
+    import orx_run as orx
+except Exception:
+    sys.stderr.write("orx_run.py is missing, so this run reports no progress\n")
+
+    class _Off:
+        def __getattr__(self, name):
+            return self
+
+        def __call__(self, *args, **kwargs):
+            return self
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+    orx = _Off()
+
 
 def _emit(prefix: str, payload: dict) -> None:
     print(f"RESULT {prefix} {json.dumps(payload, default=str)}", flush=True)
 
 
+class Reporter:
+    def __init__(self, config: Config) -> None:
+        self.phases = self._plan(config)
+        orx.plan(self.phases)
+        first = self.phases[0]
+        self.run = orx.progress(
+            phase=first["phase"], total=first.get("of"), unit=first.get("unit")
+        )
+        self.current = first["phase"]
+
+    @staticmethod
+    def _plan(config: Config) -> list[dict]:
+        phases = []
+        if "ideal" in config.run_stages:
+            phases.append(
+                {"phase": "ideal", "of": len(config.ideal_sizes), "unit": "sizes"}
+            )
+        if "depth" in config.run_stages:
+            phases.append(
+                {
+                    "phase": "depth",
+                    "of": len(config.sizes) * config.matrices_per_size,
+                    "unit": "matrices",
+                }
+            )
+        if "classify" in config.run_stages:
+            phases.append(
+                {"phase": "classify", "of": len(config.feature_sets) * 2, "unit": "models"}
+            )
+        if "iris" in config.run_stages or "iris_like" in config.run_stages:
+            phases.append(
+                {"phase": "iris", "of": config.iris_draws, "unit": "matrices"}
+            )
+        if "iris_like" in config.run_stages:
+            phases.append(
+                {"phase": "iris_like", "of": config.iris_like_pool, "unit": "matrices"}
+            )
+        if not phases:
+            phases.append({"phase": "run"})
+        return phases
+
+    def enter(self, name: str, total: int | None = None, unit: str | None = None) -> None:
+        if name == self.current:
+            return
+        self.run.phase(name, total=total, unit=unit)
+        self.current = name
+
+    def step(self, step: int, **metrics) -> None:
+        self.run.step(step, **metrics)
+
+    def row(self, name: str, **cells) -> None:
+        self.run.row(name, **cells)
+
+
 def main() -> int:
     config = Config.load(CONFIG_PATH)
     OUTPUT_ROOT.mkdir(parents=True, exist_ok=True)
+    reporter = Reporter(config)
     summary: dict[str, dict] = {}
-
     print(f"config {json.dumps(config.as_dict())}", flush=True)
 
     if "ideal" in config.run_stages:
-        rows = ideal_curve(config)
-        for row in rows:
+        reporter.enter("ideal", len(config.ideal_sizes), "sizes")
+        done = [0]
+
+        def on_size(row: dict) -> None:
+            done[0] += 1
+            reporter.step(done[0], depth=row["depth"])
+            reporter.row("ideal", size=row["size"], depth=row["depth"])
             print(
                 f"IDEAL n={row['size']} depth={row['depth']:,.0f} censored={row['censored']} "
                 f"seconds={row['seconds']:.1f}",
                 flush=True,
             )
+
+        rows = ideal_curve(config, on_size)
         curve = summarize_curve(rows)
         summary["ideal"] = curve
         _emit("ideal", curve)
 
     frame = None
     if "depth" in config.run_stages:
-        frame = random_depth_frame(config)
+        reporter.enter(
+            "depth", len(config.sizes) * config.matrices_per_size, "matrices"
+        )
+        reporter.step(0)
+        done = [0]
+
+        def on_matrix(result: dict) -> None:
+            done[0] += 1
+            reporter.step(done[0], depth=result["depth"])
+
+        frame = random_depth_frame(config, on_matrix)
         depth_summary = summarise_depth(frame, config.depth_cutoff)
         alt_summary = summarise_depth(frame, config.alternate_cutoff)
         summary["depth"] = depth_summary
@@ -57,8 +148,20 @@ def main() -> int:
     if "classify" in config.run_stages:
         if frame is None:
             frame = random_depth_frame(config)
-        primary = classify_stage(config, frame, config.depth_cutoff, "primary")
-        alternate = classify_stage(config, frame, config.alternate_cutoff, "alternate")
+        reporter.enter("classify", len(config.feature_sets) * 2, "models")
+        done = [0]
+
+        def on_model(tag: str, dataset: str, scores: dict) -> None:
+            done[0] += 1
+            reporter.step(done[0], accuracy=scores["accuracy"], f1=scores["f1"])
+            reporter.row("models", model=f"{tag}/{dataset}", **scores)
+
+        primary = classify_stage(
+            config, frame, config.depth_cutoff, "primary", on_model
+        )
+        alternate = classify_stage(
+            config, frame, config.alternate_cutoff, "alternate", on_model
+        )
         summary["classify"] = primary
         summary["classify_alternate"] = alternate
         _emit("classify", primary)
@@ -66,12 +169,18 @@ def main() -> int:
 
     iris_frame = None
     if "iris" in config.run_stages or "iris_like" in config.run_stages:
-        iris_frame = iris_depth_frame(config)
+        reporter.enter("iris", config.iris_draws, "matrices")
+        reporter.step(0)
+        done = [0]
+
+        def on_iris(result: dict) -> None:
+            done[0] += 1
+            reporter.step(done[0], depth=result["depth"])
+
+        iris_frame = iris_depth_frame(config, on_iris)
         summary["iris_dataset"] = {
             "samples": int(len(iris_frame)),
-            "positive_rate": float(
-                (iris_frame["depth"] < config.depth_cutoff).mean()
-            ),
+            "positive_rate": float((iris_frame["depth"] < config.depth_cutoff).mean()),
             "median_kappa": float(iris_frame["kappa"].median()),
             "median_depth": float(iris_frame["depth"].median()),
         }
@@ -85,7 +194,15 @@ def main() -> int:
         _emit("iris_transfer", transfer)
 
     if "iris_like" in config.run_stages:
-        pool = iris_like_frame(config, config.iris_like_pool)
+        reporter.enter("iris_like", config.iris_like_pool, "matrices")
+        reporter.step(0)
+        done = [0]
+
+        def on_pool(result: dict) -> None:
+            done[0] += 1
+            reporter.step(done[0], depth=result["depth"])
+
+        pool = iris_like_frame(config, config.iris_like_pool, on_pool)
         matched = iris_like_stage(config, iris_frame, pool)
         summary["iris_like"] = matched
         _emit("iris_like", matched)
