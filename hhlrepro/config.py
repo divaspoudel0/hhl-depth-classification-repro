@@ -19,6 +19,7 @@ class Config:
     ideal_sizes: tuple[int, ...] = (2, 4, 8, 16, 32, 64, 128)
     ideal_depth_cap: float = 40_000_000.0
     ideal_instruction_cap: int = 40_000_000
+    ideal_max_seconds: float = 10_800.0
     max_seconds: float = 420.0
     workers: int = 16
     feature_sets: tuple[int, ...] = (1, 2, 3, 4)

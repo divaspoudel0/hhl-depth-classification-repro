@@ -64,10 +64,17 @@ def depth_stage(config: Config) -> list[dict]:
 
 
 def ideal_stage(config: Config) -> list[dict]:
+    local = Config(
+        **{
+            **config.as_dict(),
+            "instruction_cap": config.ideal_instruction_cap,
+            "decompose_depth_cap": config.ideal_depth_cap,
+            "max_seconds": config.ideal_max_seconds,
+        }
+    )
     rows = []
     for size in config.ideal_sizes:
         entry = {"matrix": ideal_matrix(size)}
-        local = Config(**{**config.as_dict(), "instruction_cap": config.ideal_instruction_cap, "decompose_depth_cap": config.ideal_depth_cap})
         result = measure_batch([entry], local)[0]
         rows.append(
             {
