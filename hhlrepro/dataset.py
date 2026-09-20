@@ -1,26 +1,14 @@
 from __future__ import annotations
 
 import multiprocessing as mp
-import os
 import threading
 import time
-from dataclasses import dataclass
 
 import numpy as np
 
 from .config import Config
 from .hhl import measure_task
 from .matrices import generate_matrix_set, ideal_matrix
-
-
-@dataclass(frozen=True)
-class DepthRecord:
-    size: int
-    sparsity: int
-    kappa: float
-    depth: float
-    censored: bool
-    seconds: float
 
 
 class Heartbeat:
