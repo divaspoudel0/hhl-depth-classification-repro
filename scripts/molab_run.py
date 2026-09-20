@@ -69,6 +69,7 @@ def execute(url: str, token: str, session: str, code: str) -> str:
             "Marimo-Client": "marimo-pair-execute",
             "Marimo-Stable-Session-Id": session,
             "Authorization": f"Bearer {token}",
+            "User-Agent": "hhlrepro-relay/1.0",
         },
         method="POST",
     )
