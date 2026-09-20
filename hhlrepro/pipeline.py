@@ -205,6 +205,18 @@ def classify_stage(config: Config, frame: pd.DataFrame, cutoff: float, tag: str,
             if on_model is not None:
                 on_model(tag, f"dataset{dataset}", {"accuracy": 0.0, "f1": 0.0, "recall": 0.0, "specificity": 0.0})
             continue
+        minority = int(min(labels.sum(), len(labels) - labels.sum()))
+        if minority < 2:
+            outputs[f"dataset{dataset}"] = {
+                "skipped": "minority class has fewer than 2 samples",
+                "samples": int(len(labels)),
+                "minority_samples": minority,
+                "dropped_unresolved": dropped,
+                "positive_rate": float(labels.mean()),
+            }
+            if on_model is not None:
+                on_model(tag, f"dataset{dataset}", {"accuracy": 0.0, "f1": 0.0, "recall": 0.0, "specificity": 0.0})
+            continue
         features, names = design_matrix(subset, dataset)
         metrics = [
             fit_and_score(features, labels, seed, config.test_fraction)[2]
