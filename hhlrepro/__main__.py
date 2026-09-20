@@ -22,8 +22,8 @@ OUTPUT_ROOT = Path("results")
 
 try:
     import orx_run as orx
-except Exception:
-    sys.stderr.write("orx_run.py is missing, so this run reports no progress\n")
+except Exception as exc:
+    sys.stderr.write(f"orx_run unavailable ({exc!r}), so this run reports no progress\n")
 
     class _Off:
         def __getattr__(self, name):
