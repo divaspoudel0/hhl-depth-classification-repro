@@ -93,9 +93,10 @@ os.makedirs(root, exist_ok=True)
 open(root + "/src.tar", "wb").write(base64.b64decode({encoded!r}))
 subprocess.run(["tar", "-xf", root + "/src.tar", "-C", root], check=True)
 os.remove(root + "/src.tar")
-open(root + "/run.log", "w").close()
-command = "cd {root} && /marimo/work/venv/bin/python -m hhlrepro; echo EXIT:$? >> run.log"
-subprocess.Popen(["bash", "-lc", command], stdout=open(root + "/run.log", "a"),
+log = root + "/run.log"
+open(log, "w").close()
+command = "cd " + root + " && /marimo/work/venv/bin/python -m hhlrepro; echo EXIT:$? >> " + log
+subprocess.Popen(["bash", "-lc", command], stdout=open(log, "a"),
                  stderr=subprocess.STDOUT, start_new_session=True)
 print("submitted")
 """
