@@ -11,6 +11,7 @@ class Config:
     seed: int = 20250528
     sizes: tuple[int, ...] = (2, 4, 8, 16)
     matrices_per_size: int = 1200
+    size_counts: dict[str, int] | None = None
     kappa_max: float = 1000.0
     depth_cutoff: float = 1_000_000.0
     alternate_cutoff: float = 500_000.0
@@ -30,6 +31,14 @@ class Config:
     iris_like_pool: int = 1200
     seeds: tuple[int, ...] = (0, 1, 2)
     run_stages: tuple[str, ...] = ("ideal", "depth", "classify", "iris_like")
+
+    def count_for(self, size: int) -> int:
+        if not self.size_counts:
+            return int(self.matrices_per_size)
+        return int(self.size_counts.get(str(size), 0))
+
+    def matrix_total(self) -> int:
+        return sum(self.count_for(size) for size in self.sizes)
 
     @classmethod
     def load(cls, path: Path) -> "Config":

@@ -66,7 +66,7 @@ class Reporter:
             phases.append(
                 {
                     "phase": "depth",
-                    "of": len(config.sizes) * config.matrices_per_size,
+                    "of": config.matrix_total(),
                     "unit": "matrices",
                 }
             )
@@ -128,7 +128,7 @@ def main() -> int:
     frame = None
     if "depth" in config.run_stages:
         reporter.enter(
-            "depth", len(config.sizes) * config.matrices_per_size, "matrices"
+            "depth", config.matrix_total(), "matrices"
         )
         reporter.step(0)
         done = [0]

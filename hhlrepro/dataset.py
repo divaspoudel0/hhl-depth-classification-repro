@@ -58,27 +58,7 @@ def measure_batch(
     return collected
 
 
-def depth_stage(config: Config) -> list[dict]:
-    entries = generate_matrix_set(
-        config.sizes, config.matrices_per_size, config.kappa_max, config.seed
-    )
-    results = measure_batch(entries, config)
-    rows = []
-    for entry, result in zip(entries, results):
-        rows.append(
-            {
-                "size": int(entry["size"]),
-                "sparsity": int(entry["sparsity"]),
-                "kappa": float(entry["kappa"]),
-                "depth": float(result["depth"]),
-                "censored": bool(result["censored"]),
-                "seconds": float(result["seconds"]),
-            }
-        )
-    return rows
-
-
-def ideal_stage(config: Config, on_size=None) -> list[dict]:
+def ideal_stage(config: Config, sizes=None, on_size=None) -> list[dict]:
     local = Config(
         **{
             **config.as_dict(),
@@ -88,7 +68,7 @@ def ideal_stage(config: Config, on_size=None) -> list[dict]:
         }
     )
     rows = []
-    for size in config.ideal_sizes:
+    for size in sizes if sizes is not None else config.ideal_sizes:
         entry = {"matrix": ideal_matrix(size)}
         result = measure_batch([entry], local)[0]
         row = {

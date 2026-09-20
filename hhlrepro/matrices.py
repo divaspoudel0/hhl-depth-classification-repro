@@ -56,13 +56,15 @@ def generate_matrix_set(
     per_size: int,
     kappa_max: float,
     seed: int,
+    counts: dict[int, int] | None = None,
 ) -> list[dict]:
     rows: list[dict] = []
     for size in sizes:
+        wanted = per_size if counts is None else int(counts.get(size, 0))
         rng = np.random.default_rng(np.random.SeedSequence([seed, size]))
         accepted = 0
         attempts = 0
-        while accepted < per_size and attempts < per_size * 200:
+        while accepted < wanted and attempts < wanted * 400:
             attempts += 1
             s = int(rng.integers(1, size + 1))
             matrix = random_hermitian(size, s, rng)
