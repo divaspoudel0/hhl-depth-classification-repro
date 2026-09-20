@@ -3,7 +3,7 @@ from __future__ import annotations
 import base64
 import json
 import os
-import subprocess
+
 import sys
 import time
 import urllib.error
@@ -30,34 +30,22 @@ def load_endpoint() -> tuple[str, str, str]:
     )
 
 
-def repository_root() -> Path:
-    output = subprocess.run(
-        ["git", "rev-parse", "--show-toplevel"],
-        capture_output=True,
-        text=True,
-        check=True,
-    )
-    return Path(output.stdout.strip())
+def snapshot(root: Path) -> tuple[bytes, str]:
+    import hashlib
+    import io
+    import tarfile
 
-
-def head_commit(root: Path) -> str:
-    output = subprocess.run(
-        ["git", "rev-parse", "HEAD"],
-        cwd=root,
-        capture_output=True,
-        text=True,
-        check=True,
-    )
-    return output.stdout.strip()
-
-
-def archive_commit(root: Path, commit: str) -> bytes:
-    return subprocess.run(
-        ["git", "archive", "--format=tar", commit],
-        cwd=root,
-        capture_output=True,
-        check=True,
-    ).stdout
+    buffer = io.BytesIO()
+    skip = {".git", "__pycache__", "results", "runs", ".venv"}
+    with tarfile.open(fileobj=buffer, mode="w") as archive:
+        for path in sorted(root.rglob("*")):
+            relative = path.relative_to(root)
+            if any(part in skip for part in relative.parts):
+                continue
+            if path.is_file():
+                archive.add(path, arcname=str(relative).replace("\\", "/"))
+    payload = buffer.getvalue()
+    return payload, hashlib.sha256(payload).hexdigest()[:12]
 
 
 def execute(url: str, token: str, session: str, code: str) -> str:
@@ -85,11 +73,11 @@ def execute(url: str, token: str, session: str, code: str) -> str:
     return "".join(chunks)
 
 
-def bootstrap_payload(commit: str, archive: bytes) -> str:
+def bootstrap_payload(name: str, archive: bytes) -> str:
     encoded = base64.b64encode(archive).decode("ascii")
     return f"""
 import base64, os, subprocess
-root = "/marimo/work/runs/{commit}"
+root = "/marimo/work/runs/{name}"
 os.makedirs(root, exist_ok=True)
 open(root + "/src.tar", "wb").write(base64.b64decode({encoded!r}))
 subprocess.run(["tar", "-xf", root + "/src.tar", "-C", root], check=True)
@@ -103,9 +91,9 @@ print("submitted")
 """
 
 
-def poll_code(commit: str, offset: int) -> str:
+def poll_code(name: str, offset: int) -> str:
     return f"""
-root = "/marimo/work/runs/{commit}"
+root = "/marimo/work/runs/{name}"
 with open(root + "/run.log", "r", errors="replace") as handle:
     handle.seek({offset})
     chunk = handle.read()
@@ -115,16 +103,16 @@ print(repr(chunk))
 
 def main() -> int:
     url, token, session = load_endpoint()
-    root = repository_root()
-    commit = head_commit(root)
-    archive = archive_commit(root, commit)
-    print(f"submitting {commit} ({len(archive)} bytes) to molab", flush=True)
-    execute(url, token, session, bootstrap_payload(commit, archive))
+    root = Path.cwd()
+    archive, commit = snapshot(root)
+    name = f"{commit}-{int(time.time())}"
+    print(f"submitting snapshot {commit} ({len(archive)} bytes) to molab", flush=True)
+    execute(url, token, session, bootstrap_payload(name, archive))
     offset = 0
     started = time.time()
     while True:
         time.sleep(POLL_INTERVAL)
-        chunk = execute(url, token, session, poll_code(commit, offset))
+        chunk = execute(url, token, session, poll_code(name, offset))
         if chunk:
             try:
                 text = eval(chunk.strip(), {"__builtins__": {}}, {})
@@ -139,7 +127,7 @@ def main() -> int:
         if time.time() - started > 12 * 3600:
             print("relay timeout", file=sys.stderr)
             return 2
-    final = execute(url, token, session, poll_code(commit, 0))
+    final = execute(url, token, session, poll_code(name, 0))
     try:
         full_log = eval(final.strip(), {"__builtins__": {}}, {})
     except Exception:
